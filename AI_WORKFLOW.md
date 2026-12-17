@@ -77,11 +77,14 @@ The useful part of the workflow was reviewing output, not generating it.
    build passed because `.next` had the artifact cached. I only found it by
    deleting `node_modules` and `.next` and running `npm ci && npm run build` to
    simulate Vercel. It would have failed the deploy.
-3. **The build required `DATABASE_URL`.** `lib/prisma.ts` threw at import time,
-   so `next build` needed a database URL it had no reason to need. [CHECK: this
-   surfaced as a failed Vercel build on my first deploy attempt — confirm the
-   exact error before citing it.] The client is now created lazily on first use
-   and cached on `globalThis`.
+3. **The build required `DATABASE_URL`.** My first Vercel deploy failed with
+   "DATABASE_URL is not set" — I hadn't added the environment variable before
+   deploying. Adding it in the Vercel project settings and redeploying fixed it,
+   but the real problem was that `lib/prisma.ts` threw at *import* time, so
+   `next build` demanded a database URL it had no reason to need. The client is
+   now created lazily on first property access and cached on `globalThis`, so a
+   build never touches the database and a warm container reuses one connection
+   pool.
 4. **Dropdown menus were clipped by their cards.** The card used
    `overflow-hidden` for its rounded thumbnail, which cut off the "⋯" menu. Tests
    and the build said nothing; I found it clicking around. Fixed by rendering
@@ -112,9 +115,18 @@ assertions, not the code.
   deletes only those. That mattered: one run found pre-existing documents in the
   database, and checking before deleting showed they were mine from browser
   testing, not test residue. A blanket cleanup would have destroyed them.
-- **Manual browser testing** of every flow with all three users after each phase.
-  [CHECK: describe what you actually clicked, and note anything you found that
-  isn't already listed above.]
+- **Manual browser testing** after each phase, with all three users. I applied
+  formatting and refreshed the page to confirm it had actually persisted rather
+  than just rendered; shared a document with Bob and checked it appeared under
+  "Shared with me" and that he could edit it; confirmed Carol got "No access";
+  imported a `.md` file; and ran both downloads.
+
+  Three things came out of that which nothing else caught: the card "⋯" menus
+  were clipped inside their cards (bug 4 above), the first version of the UI
+  looked too basic — which is why I asked for a redesign pass adding document
+  previews, search, the text-style picker, placeholder text and the word count —
+  and there was a leftover test document sitting in the database, which I
+  deleted.
 - **A clean `npm ci && npm run build`** with `node_modules`, `.next` and the
   generated Prisma client deleted, before deploying.
 
@@ -129,5 +141,8 @@ pure function rather than something buried in a route handler, and the decision
 to spend the last hour on verification and deployment safety rather than more
 features.
 
-[CHECK: if the reviewer asks for a rough split, I'd estimate AI-generated vs.
-hand-corrected lines — confirm your own number before quoting one.]
+On the split: Claude Code wrote most of the code. I owned the scope and the cuts,
+the phase plan and the prompts; I read every summary it produced, tested every
+flow by hand, and decided what to accept, change or reject. I'd rather describe
+it that way than quote a percentage of lines, which would measure the part that
+mattered least.
