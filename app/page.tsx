@@ -1,5 +1,7 @@
-import Link from "next/link";
+import { FilePlus2 } from "lucide-react";
 
+import { DocumentCard } from "@/components/document-card";
+import type { DocumentCardData } from "@/components/document-card";
 import { Header } from "@/components/header";
 import { ImportFileButton } from "@/components/import-file-button";
 import { NewDocumentButton } from "@/components/new-document-button";
@@ -8,17 +10,10 @@ import { formatUpdatedAt } from "@/lib/format";
 import { SUPPORTED_LABEL } from "@/lib/import";
 import { prisma } from "@/lib/prisma";
 
-type Row = {
-  id: string;
-  title: string;
-  updatedAt: Date;
-  ownerName?: string;
-};
-
 export default async function DashboardPage() {
   const user = await requireUser();
 
-  const [owned, shares] = await Promise.all([
+  const [ownedRows, shareRows] = await Promise.all([
     prisma.document.findMany({
       where: { ownerId: user.id },
       orderBy: { updatedAt: "desc" },
@@ -40,27 +35,38 @@ export default async function DashboardPage() {
     }),
   ]);
 
-  const shared: Row[] = shares.map(({ document }) => ({
+  const owned: DocumentCardData[] = ownedRows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    updatedLabel: formatUpdatedAt(row.updatedAt),
+    canDelete: true,
+  }));
+
+  const shared: DocumentCardData[] = shareRows.map(({ document }) => ({
     id: document.id,
     title: document.title,
-    updatedAt: document.updatedAt,
+    updatedLabel: formatUpdatedAt(document.updatedAt),
     ownerName: document.owner.name,
+    canDelete: false,
   }));
+
+  const isEmpty = owned.length === 0 && shared.length === 0;
 
   return (
     <>
       <Header user={user} />
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
-        <div className="flex items-start justify-between gap-4">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h1 className="text-2xl font-semibold text-ink">Documents</h1>
             <p className="mt-1 text-sm text-muted">
               Everything you own, and everything shared with you.
             </p>
           </div>
-          <div className="flex flex-col items-end gap-2">
-            <div className="flex items-center gap-2">
+
+          <div className="flex flex-col gap-2 sm:items-end">
+            <div className="flex flex-wrap items-center gap-2">
               <ImportFileButton />
               <NewDocumentButton />
             </div>
@@ -68,23 +74,18 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        {owned.length === 0 && shared.length === 0 ? (
-          <p className="mt-10 rounded-lg border border-dashed border-line bg-white/60 px-4 py-12 text-center text-sm text-muted">
-            No documents yet — create one or import a file.
-          </p>
+        {isEmpty ? (
+          <div className="mt-12 flex flex-col items-center rounded-xl border border-dashed border-line bg-white/70 px-6 py-16 text-center">
+            <span className="flex size-14 items-center justify-center rounded-full bg-accent-soft">
+              <FilePlus2 className="size-7 text-accent" aria-hidden />
+            </span>
+            <p className="mt-4 text-base font-medium text-ink">No documents yet</p>
+            <p className="mt-1 text-sm text-muted">Create one or import a file.</p>
+          </div>
         ) : (
           <>
-            <Section
-              title="My documents"
-              empty="You have no documents yet. Create one to get started."
-              rows={owned}
-            />
-
-            <Section
-              title="Shared with me"
-              empty="Nothing has been shared with you yet."
-              rows={shared}
-            />
+            <Section title="My documents" documents={owned} />
+            <Section title="Shared with me" documents={shared} />
           </>
         )}
       </main>
@@ -92,55 +93,24 @@ export default async function DashboardPage() {
   );
 }
 
-function Section({
-  title,
-  empty,
-  rows,
-}: {
-  title: string;
-  empty: string;
-  rows: Row[];
-}) {
+function Section({ title, documents }: { title: string; documents: DocumentCardData[] }) {
   return (
     <section className="mt-10">
-      <h2 className="text-xs font-semibold tracking-wide text-muted uppercase">{title}</h2>
+      <h2 className="text-xs font-semibold tracking-wide text-muted uppercase">
+        {title} ({documents.length})
+      </h2>
 
-      {rows.length === 0 ? (
-        <p className="mt-3 rounded-lg border border-dashed border-line bg-white/60 px-4 py-6 text-sm text-muted">
-          {empty}
+      {documents.length === 0 ? (
+        <p className="mt-3 rounded-xl border border-dashed border-line bg-white/60 px-4 py-6 text-sm text-muted">
+          {title === "My documents"
+            ? "You have no documents yet. Create one to get started."
+            : "Nothing has been shared with you yet."}
         </p>
       ) : (
-        <ul className="mt-3 divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
-          {rows.map((row) => (
-            <li key={row.id}>
-              <Link
-                href={`/docs/${row.id}`}
-                className="flex items-center gap-4 px-4 py-3 transition hover:bg-accent-soft"
-              >
-                <span aria-hidden className="text-xl leading-none">
-                  📄
-                </span>
-
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2">
-                    <span className="truncate text-sm font-medium text-ink">{row.title}</span>
-                    {row.ownerName ? (
-                      <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
-                        Shared
-                      </span>
-                    ) : null}
-                  </span>
-                  {row.ownerName ? (
-                    <span className="block truncate text-xs text-muted">
-                      Owned by {row.ownerName}
-                    </span>
-                  ) : null}
-                </span>
-
-                <span className="shrink-0 text-xs text-muted">
-                  {formatUpdatedAt(row.updatedAt)}
-                </span>
-              </Link>
+        <ul className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {documents.map((document) => (
+            <li key={document.id}>
+              <DocumentCard document={document} />
             </li>
           ))}
         </ul>

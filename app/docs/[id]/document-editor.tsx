@@ -4,11 +4,30 @@ import Underline from "@tiptap/extension-underline";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import type { Editor, JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import {
+  ArrowLeft,
+  Bold,
+  Check,
+  ChevronDown,
+  Download,
+  FileDown,
+  Heading1,
+  Heading2,
+  Italic,
+  List,
+  ListOrdered,
+  Printer,
+  Redo2,
+  Underline as UnderlineIcon,
+  Undo2,
+} from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ShareButton } from "@/components/share-button";
+import { useToast } from "@/components/toast";
 import type { PersonWithAccess } from "@/lib/documents";
+import { documentToMarkdown, downloadFilename } from "@/lib/export";
 
 const AUTOSAVE_DELAY_MS = 1000;
 
@@ -149,13 +168,14 @@ export function DocumentEditor({
 
   return (
     <>
-      <div className="border-b border-line bg-white">
-        <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+      <div className="sticky top-14 z-20 border-b border-line bg-white print:hidden">
+        <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
           <Link
             href="/"
-            className="shrink-0 text-sm font-medium text-accent hover:underline"
+            className="flex shrink-0 items-center gap-1.5 rounded-md text-sm font-medium text-accent transition hover:underline focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
           >
-            ← Back to documents
+            <ArrowLeft className="size-4" aria-hidden />
+            <span className="hidden sm:inline">Back to documents</span>
           </Link>
 
           <input
@@ -174,10 +194,12 @@ export function DocumentEditor({
                 event.currentTarget.blur();
               }
             }}
-            className="min-w-0 flex-1 rounded-md border border-transparent px-2 py-1 text-lg font-medium text-ink transition hover:border-line focus:border-accent focus:outline-none"
+            className="min-w-0 flex-1 basis-40 rounded-md border border-transparent px-2 py-1 text-lg font-medium text-ink transition hover:border-line focus:border-accent focus:bg-white focus:outline-none"
           />
 
           <SaveIndicator status={status} message={errorMessage} />
+
+          <DownloadMenu editor={editor} title={title} />
 
           {role === "owner" ? (
             <ShareButton documentId={documentId} initialPeople={people} />
@@ -188,13 +210,16 @@ export function DocumentEditor({
           )}
         </div>
 
-        <div className="mx-auto w-full max-w-3xl px-4 pb-3">
+        <div className="mx-auto w-full max-w-4xl px-4 pb-3">
           <Toolbar editor={editor} />
         </div>
       </div>
 
-      <main className="flex-1 px-4 py-8">
-        <div className="mx-auto w-full max-w-3xl rounded-sm border border-line bg-white px-12 py-14 shadow-sm">
+      <main className="flex-1 px-4 py-8 print:p-0">
+        <div className="mx-auto w-full max-w-[816px] rounded-sm border border-line bg-white px-8 py-12 shadow-sm sm:px-16 sm:py-16 print:max-w-none print:border-0 print:px-0 print:py-0 print:shadow-none">
+          {/* Printed output keeps the title; on screen it lives in the bar above. */}
+          <h1 className="mb-6 hidden text-3xl font-semibold text-ink print:block">{title}</h1>
+
           {editor ? <EditorContent editor={editor} /> : <EditorSkeleton />}
         </div>
       </main>
@@ -235,17 +260,119 @@ function SaveIndicator({
   }
 
   return (
-    <span role="status" className="shrink-0 text-xs text-muted">
-      {status === "saving" ? "Saving…" : "Saved"}
+    <span role="status" className="flex shrink-0 items-center gap-1 text-xs text-muted">
+      {status === "saving" ? (
+        "Saving…"
+      ) : (
+        <>
+          Saved <Check className="size-3.5 text-green-600" aria-hidden />
+        </>
+      )}
     </span>
   );
 }
 
-// `useEditor` with `immediatelyRender: false` yields null on the first render.
-type ToolbarEditor = Editor | null;
+/** Download as Markdown, or print (which is how you get a PDF). */
+function DownloadMenu({ editor, title }: { editor: Editor | null; title: string }) {
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
 
-function Toolbar({ editor }: { editor: ToolbarEditor }) {
-  const active = useEditorState({
+  useEffect(() => {
+    if (!open) return;
+
+    function onPointerDown(event: MouseEvent) {
+      if (menu.current && !menu.current.contains(event.target as Node)) setOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  function downloadMarkdown() {
+    setOpen(false);
+    if (!editor) return;
+
+    try {
+      const markdown = documentToMarkdown(editor.getJSON());
+      const filename = downloadFilename(title, "md");
+
+      const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown" }));
+      const link = window.document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(url);
+
+      toast({ kind: "success", text: `Downloaded ${filename}` });
+    } catch {
+      toast({ kind: "error", text: "Could not create the Markdown file" });
+    }
+  }
+
+  const item =
+    "flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2 text-left text-sm text-ink transition hover:bg-canvas focus-visible:bg-canvas focus-visible:outline-none";
+
+  return (
+    <div ref={menu} className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="flex cursor-pointer items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-sm font-medium text-ink transition hover:bg-canvas focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+      >
+        <Download className="size-4 text-muted" aria-hidden />
+        <span className="hidden sm:inline">Download</span>
+        <ChevronDown className="size-3.5 text-muted" aria-hidden />
+      </button>
+
+      {open ? (
+        <div
+          role="menu"
+          className="absolute right-0 z-40 mt-1 w-52 overflow-hidden rounded-lg border border-line bg-white py-1 shadow-lg"
+        >
+          <button type="button" role="menuitem" className={item} onClick={downloadMarkdown}>
+            <FileDown className="size-4 text-muted" aria-hidden />
+            Markdown (.md)
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={item}
+            onClick={() => {
+              setOpen(false);
+              // The print stylesheet hides the chrome and prints the page only.
+              window.print();
+            }}
+          >
+            <Printer className="size-4 text-muted" aria-hidden />
+            PDF (print)
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+type ToolbarButton = {
+  key: string;
+  label: string;
+  icon: typeof Bold;
+  isActive?: boolean;
+  disabled?: boolean;
+  run: () => void;
+};
+
+function Toolbar({ editor }: { editor: Editor | null }) {
+  const state = useEditorState({
     editor,
     selector: ({ editor: instance }) =>
       instance
@@ -257,98 +384,115 @@ function Toolbar({ editor }: { editor: ToolbarEditor }) {
             h2: instance.isActive("heading", { level: 2 }),
             bulletList: instance.isActive("bulletList"),
             orderedList: instance.isActive("orderedList"),
+            canUndo: instance.can().undo(),
+            canRedo: instance.can().redo(),
           }
         : null,
   });
 
   if (!editor) {
-    return <div className="h-9" aria-hidden />;
+    return <div className="h-10 rounded-lg bg-canvas" aria-hidden />;
   }
 
   const chain = () => editor.chain().focus();
 
-  const groups: { key: string; label: string; title: string; isActive: boolean; run: () => void }[][] = [
+  const groups: ToolbarButton[][] = [
+    [
+      {
+        key: "undo",
+        label: "Undo",
+        icon: Undo2,
+        disabled: !(state?.canUndo ?? false),
+        run: () => chain().undo().run(),
+      },
+      {
+        key: "redo",
+        label: "Redo",
+        icon: Redo2,
+        disabled: !(state?.canRedo ?? false),
+        run: () => chain().redo().run(),
+      },
+    ],
     [
       {
         key: "bold",
-        label: "B",
-        title: "Bold",
-        isActive: active?.bold ?? false,
+        label: "Bold",
+        icon: Bold,
+        isActive: state?.bold,
         run: () => chain().toggleBold().run(),
       },
       {
         key: "italic",
-        label: "I",
-        title: "Italic",
-        isActive: active?.italic ?? false,
+        label: "Italic",
+        icon: Italic,
+        isActive: state?.italic,
         run: () => chain().toggleItalic().run(),
       },
       {
         key: "underline",
-        label: "U",
-        title: "Underline",
-        isActive: active?.underline ?? false,
+        label: "Underline",
+        icon: UnderlineIcon,
+        isActive: state?.underline,
         run: () => chain().toggleUnderline().run(),
       },
     ],
     [
       {
         key: "h1",
-        label: "H1",
-        title: "Heading 1",
-        isActive: active?.h1 ?? false,
+        label: "Heading 1",
+        icon: Heading1,
+        isActive: state?.h1,
         run: () => chain().toggleHeading({ level: 1 }).run(),
       },
       {
         key: "h2",
-        label: "H2",
-        title: "Heading 2",
-        isActive: active?.h2 ?? false,
+        label: "Heading 2",
+        icon: Heading2,
+        isActive: state?.h2,
         run: () => chain().toggleHeading({ level: 2 }).run(),
       },
     ],
     [
       {
         key: "bulletList",
-        label: "• List",
-        title: "Bullet list",
-        isActive: active?.bulletList ?? false,
+        label: "Bullet list",
+        icon: List,
+        isActive: state?.bulletList,
         run: () => chain().toggleBulletList().run(),
       },
       {
         key: "orderedList",
-        label: "1. List",
-        title: "Numbered list",
-        isActive: active?.orderedList ?? false,
+        label: "Numbered list",
+        icon: ListOrdered,
+        isActive: state?.orderedList,
         run: () => chain().toggleOrderedList().run(),
       },
     ],
   ];
 
   return (
-    <div className="flex flex-wrap items-center gap-1 rounded-lg bg-canvas px-2 py-1.5">
+    <div className="flex flex-wrap items-center gap-0.5 rounded-lg bg-canvas px-1.5 py-1">
       {groups.map((group, index) => (
-        <div key={group[0].key} className="flex items-center gap-1">
-          {index > 0 ? <span className="mx-1 h-5 w-px bg-line" aria-hidden /> : null}
-          {group.map((button) => (
+        <div key={group[0].key} className="flex items-center gap-0.5">
+          {index > 0 ? <span className="mx-1.5 h-5 w-px bg-line" aria-hidden /> : null}
+
+          {group.map(({ key, label, icon: Icon, isActive, disabled, run }) => (
             <button
-              key={button.key}
+              key={key}
               type="button"
-              title={button.title}
-              aria-label={button.title}
-              aria-pressed={button.isActive}
-              onClick={button.run}
+              title={label}
+              aria-label={label}
+              aria-pressed={isActive ?? undefined}
+              disabled={disabled}
+              onClick={run}
               className={[
-                "cursor-pointer rounded px-2.5 py-1 text-sm transition",
-                button.key === "bold" ? "font-bold" : "",
-                button.key === "italic" ? "italic" : "",
-                button.key === "underline" ? "underline" : "",
-                button.isActive
+                "cursor-pointer rounded-md p-1.5 transition focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40",
+                isActive
                   ? "bg-accent-soft text-accent"
                   : "text-muted hover:bg-white hover:text-ink",
               ].join(" ")}
             >
-              {button.label}
+              <Icon className="size-4" aria-hidden />
             </button>
           ))}
         </div>

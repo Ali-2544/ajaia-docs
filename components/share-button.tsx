@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { useToast } from "@/components/toast";
 import type { PersonWithAccess } from "@/lib/documents";
 
 /**
@@ -19,6 +20,7 @@ export function ShareButton({
   documentId: string;
   initialPeople: PersonWithAccess[];
 }) {
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [people, setPeople] = useState(initialPeople);
   const [email, setEmail] = useState("");
@@ -74,11 +76,11 @@ export function ShareButton({
       setPeople(body.people as PersonWithAccess[]);
       setEmail("");
       setMessage({ kind: "success", text: `Shared with ${trimmed}` });
+      toast({ kind: "success", text: `Shared with ${trimmed}` });
     } catch (cause) {
-      setMessage({
-        kind: "error",
-        text: cause instanceof Error ? cause.message : "Could not share this document",
-      });
+      const text = cause instanceof Error ? cause.message : "Could not share this document";
+      setMessage({ kind: "error", text });
+      toast({ kind: "error", text });
     } finally {
       setPending(false);
     }
@@ -101,11 +103,11 @@ export function ShareButton({
 
       setPeople((current) => current.filter((entry) => entry.userId !== person.userId));
       setMessage({ kind: "success", text: `Removed ${person.name}` });
+      toast({ kind: "success", text: `Removed ${person.name}'s access` });
     } catch (cause) {
-      setMessage({
-        kind: "error",
-        text: cause instanceof Error ? cause.message : "Could not remove access",
-      });
+      const text = cause instanceof Error ? cause.message : "Could not remove access";
+      setMessage({ kind: "error", text });
+      toast({ kind: "error", text });
     } finally {
       setPending(false);
     }

@@ -120,6 +120,21 @@ Limits are 1 MB and the extensions above; the same checks run in the browser for
 immediate feedback and again on the server, which is the one that counts.
 Unit tests: [`lib/import.test.ts`](lib/import.test.ts).
 
+## Export
+
+Anyone with access can export, from the **Download** menu in the editor or a
+card's **⋯** menu on the dashboard:
+
+- **Markdown (.md)** — [`lib/export.ts`](lib/export.ts) is the pure mirror of
+  the importer: TipTap JSON in, Markdown out, downloaded as `<title>.md`.
+  Underline has no Markdown equivalent, so it is written as `<u>…</u>`.
+- **PDF** — `window.print()` with a print stylesheet that drops the app bar,
+  toolbar and toasts and prints the title plus the page alone.
+
+`lib/export.test.ts` covers the conversion and round-trips markdown through
+import and back, asserting the output is byte-identical and stable on a second
+pass.
+
 ## Deploying to Vercel
 
 Set `DATABASE_URL` in the project's environment variables and deploy. Nothing is
@@ -134,4 +149,7 @@ written to the local filesystem. `prisma generate` runs on `postinstall` and in
 - Sharing grants read and write. There is no read-only or comment-only role.
 - Imported `.docx` keeps headings, emphasis and flat lists; nested lists, tables
   and images are dropped.
+- Markdown export covers the same subset it imports. Nested lists flatten, and
+  PDF export depends on the browser's print dialog rather than a server-side
+  renderer.
 # ajaia-docs

@@ -1,13 +1,16 @@
 "use client";
 
+import { Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
+import { useToast } from "@/components/toast";
 import { MAX_FILE_BYTES, SUPPORTED_EXTENSIONS, SUPPORTED_LABEL, isSupported } from "@/lib/import";
 
 /** Uploads a .txt/.md file to /api/documents/import, then opens the new document. */
 export function ImportFileButton() {
   const router = useRouter();
+  const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,9 +34,12 @@ export function ImportFileButton() {
         throw new Error(body?.error ?? "Could not import that file");
       }
 
+      toast({ kind: "success", text: `Imported "${body.title}"` });
       router.push(`/docs/${body.id}`);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not import that file");
+      const text = cause instanceof Error ? cause.message : "Could not import that file";
+      setError(text);
+      toast({ kind: "error", text });
       setPending(false);
     }
   }
@@ -46,17 +52,21 @@ export function ImportFileButton() {
 
     // Same rules as the server, checked here for instant feedback.
     if (!isSupported(file.name)) {
-      setError(`That file type isn't supported. ${SUPPORTED_LABEL}`);
+      const text = `That file type isn't supported. ${SUPPORTED_LABEL}`;
+      setError(text);
+      toast({ kind: "error", text });
       return;
     }
 
     if (file.size > MAX_FILE_BYTES) {
       setError("That file is larger than 1 MB.");
+      toast({ kind: "error", text: "That file is larger than 1 MB." });
       return;
     }
 
     if (file.size === 0) {
       setError("That file is empty.");
+      toast({ kind: "error", text: "That file is empty." });
       return;
     }
 
@@ -76,8 +86,9 @@ export function ImportFileButton() {
         type="button"
         onClick={() => input.current?.click()}
         disabled={pending}
-        className="cursor-pointer rounded-md border border-line bg-white px-4 py-2 text-sm font-medium text-ink transition hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-60"
+        className="flex cursor-pointer items-center gap-2 rounded-md border border-line bg-white px-4 py-2 text-sm font-medium text-ink transition hover:bg-canvas focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
       >
+        <Upload className="size-4 text-muted" aria-hidden />
         {pending ? "Importing…" : "Import file"}
       </button>
       {error ? <p className="max-w-60 text-right text-xs text-red-600">{error}</p> : null}

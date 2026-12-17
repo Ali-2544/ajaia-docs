@@ -87,3 +87,19 @@ body {
   pointer-events: none;
   color: var(--color-muted);
 }
+
+/* Printing (the "PDF" option): keep the page, drop the chrome. */
+@media print {
+  html,
+  body {
+    background: #fff;
+  }
+
+  @page {
+    margin: 18mm;
+  }
+
+  .doc-content {
+    min-height: 0;
+  }
+}
