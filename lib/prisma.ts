@@ -1,23 +1,35 @@
 import { PrismaPg } from "@prisma/adapter-pg";
+
 import { PrismaClient } from "@/lib/generated/prisma/client";
 
-const connectionString = process.env.DATABASE_URL;
+/**
+ * The client is created on first use, not at import time, so `next build` can
+ * compile and prerender without DATABASE_URL being set. The instance is cached
+ * on globalThis, which keeps one client per serverless container and survives
+ * hot reloads in development.
+ */
+function createPrismaClient(): PrismaClient {
+  const connectionString = process.env.DATABASE_URL;
 
-if (!connectionString) {
-  throw new Error("DATABASE_URL is not set. Copy .env.example to .env and fill it in.");
-}
+  if (!connectionString) {
+    throw new Error("DATABASE_URL is not set. Copy .env.example to .env and fill it in.");
+  }
 
-function createPrismaClient() {
   return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 }
 
-// Reuse the client across hot reloads in dev and across warm serverless invocations.
-const globalForPrisma = globalThis as unknown as {
-  prisma?: ReturnType<typeof createPrismaClient>;
-};
+const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
-export const prisma = globalForPrisma.prisma ?? createPrismaClient();
-
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
+function getPrismaClient(): PrismaClient {
+  globalForPrisma.prisma ??= createPrismaClient();
+  return globalForPrisma.prisma;
 }
+
+/** Behaves exactly like a PrismaClient; it just connects on first property access. */
+export const prisma = new Proxy({} as PrismaClient, {
+  get(_target, property) {
+    const client = getPrismaClient();
+    const value = Reflect.get(client, property) as unknown;
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});
