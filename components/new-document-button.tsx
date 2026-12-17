@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useToast } from "@/components/toast";
 
 /** Creates a document through POST /api/documents, then opens it. */
-export function NewDocumentButton() {
+export function NewDocumentButton({ variant = "button" }: { variant?: "button" | "card" }) {
   const router = useRouter();
   const toast = useToast();
   const [pending, setPending] = useState(false);
@@ -37,6 +37,24 @@ export function NewDocumentButton() {
       toast({ kind: "error", text });
       setPending(false);
     }
+  }
+
+  if (variant === "card") {
+    return (
+      <button
+        type="button"
+        onClick={createDocument}
+        disabled={pending}
+        className="group flex w-32 shrink-0 cursor-pointer flex-col items-center gap-2 rounded-xl border border-line bg-white p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-md focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        <span className="flex h-20 w-full items-center justify-center rounded-md border border-line/70 bg-canvas/40 transition-colors group-hover:bg-accent-soft/50">
+          <Plus className="size-6 text-accent" aria-hidden />
+        </span>
+        <span className="text-xs font-medium text-ink">
+          {pending ? "Creating…" : "Blank document"}
+        </span>
+      </button>
+    );
   }
 
   return (

@@ -8,7 +8,7 @@ import { useToast } from "@/components/toast";
 import { MAX_FILE_BYTES, SUPPORTED_EXTENSIONS, SUPPORTED_LABEL, isSupported } from "@/lib/import";
 
 /** Uploads a .txt/.md file to /api/documents/import, then opens the new document. */
-export function ImportFileButton() {
+export function ImportFileButton({ variant = "button" }: { variant?: "button" | "card" }) {
   const router = useRouter();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
@@ -73,15 +73,40 @@ export function ImportFileButton() {
     void upload(file);
   }
 
+  const fileInput = (
+    <input
+      ref={input}
+      type="file"
+      accept={SUPPORTED_EXTENSIONS.join(",")}
+      onChange={onPick}
+      className="hidden"
+    />
+  );
+
+  if (variant === "card") {
+    return (
+      <>
+        {fileInput}
+        <button
+          type="button"
+          onClick={() => input.current?.click()}
+          disabled={pending}
+          className="group flex w-32 shrink-0 cursor-pointer flex-col items-center gap-2 rounded-xl border border-line bg-white p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-md focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <span className="flex h-20 w-full items-center justify-center rounded-md border border-line/70 bg-canvas/40 transition-colors group-hover:bg-accent-soft/50">
+            <Upload className="size-6 text-accent" aria-hidden />
+          </span>
+          <span className="text-xs font-medium text-ink">
+            {pending ? "Importing…" : "Import file"}
+          </span>
+        </button>
+      </>
+    );
+  }
+
   return (
     <div className="flex flex-col items-end gap-1">
-      <input
-        ref={input}
-        type="file"
-        accept={SUPPORTED_EXTENSIONS.join(",")}
-        onChange={onPick}
-        className="hidden"
-      />
+      {fileInput}
       <button
         type="button"
         onClick={() => input.current?.click()}

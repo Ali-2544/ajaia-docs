@@ -109,3 +109,44 @@ export function downloadFilename(title: string, extension: string): string {
 
   return `${safe.length > 0 ? safe : "document"}.${extension}`;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Previews                                                                   */
+/* -------------------------------------------------------------------------- */
+
+/** All text inside a node, marks and nesting ignored. */
+function plainText(node: JSONContent): string {
+  if (node.type === "text") return node.text ?? "";
+  return (node.content ?? []).map(plainText).join("");
+}
+
+/**
+ * The first lines of a document, for the dashboard card thumbnail.
+ * List items are prefixed with a bullet so the shape reads at small size.
+ */
+export function documentPreviewLines(
+  document: JSONContent | null | undefined,
+  max = 6,
+): string[] {
+  const lines: string[] = [];
+
+  for (const block of document?.content ?? []) {
+    if (lines.length >= max) break;
+
+    if (block.type === "bulletList" || block.type === "orderedList") {
+      for (const item of block.content ?? []) {
+        if (lines.length >= max) break;
+        const text = plainText(item).trim();
+        if (text.length > 0) lines.push(`\u2022 ${text}`);
+      }
+      continue;
+    }
+
+    if (block.type === "horizontalRule") continue;
+
+    const text = plainText(block).trim();
+    if (text.length > 0) lines.push(text);
+  }
+
+  return lines;
+}

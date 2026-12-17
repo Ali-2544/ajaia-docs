@@ -1,6 +1,7 @@
 "use client";
 
 import Underline from "@tiptap/extension-underline";
+import { Placeholder } from "@tiptap/extensions";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import type { Editor, JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -11,21 +12,23 @@ import {
   ChevronDown,
   Download,
   FileDown,
-  Heading1,
-  Heading2,
   Italic,
   List,
   ListOrdered,
   Printer,
+  Quote,
   Redo2,
+  Strikethrough,
   Underline as UnderlineIcon,
   Undo2,
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { DropdownMenu, menuItemClass } from "@/components/dropdown-menu";
 import { ShareButton } from "@/components/share-button";
 import { useToast } from "@/components/toast";
+import { avatarStyle, initial } from "@/lib/avatar";
 import type { PersonWithAccess } from "@/lib/documents";
 import { documentToMarkdown, downloadFilename } from "@/lib/export";
 
@@ -138,6 +141,7 @@ export function DocumentEditor({
       // extension below is the only one registered.
       StarterKit.configure({ underline: false }),
       Underline,
+      Placeholder.configure({ placeholder: "Start writing…" }),
     ],
     content: initialContent,
     editorProps: {
@@ -166,9 +170,18 @@ export function DocumentEditor({
     });
   }
 
+  const words = useEditorState({
+    editor,
+    selector: ({ editor: instance }) => {
+      if (!instance) return 0;
+      const text = instance.getText().trim();
+      return text.length === 0 ? 0 : text.split(/\s+/).length;
+    },
+  });
+
   return (
     <>
-      <div className="sticky top-14 z-20 border-b border-line bg-white print:hidden">
+      <div className="sticky top-14 z-20 border-b border-line/80 bg-white/95 backdrop-blur print:hidden">
         <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
           <Link
             href="/"
@@ -201,6 +214,8 @@ export function DocumentEditor({
 
           <DownloadMenu editor={editor} title={title} />
 
+          <AccessAvatars people={people} />
+
           {role === "owner" ? (
             <ShareButton documentId={documentId} initialPeople={people} />
           ) : (
@@ -216,13 +231,20 @@ export function DocumentEditor({
       </div>
 
       <main className="flex-1 px-4 py-8 print:p-0">
-        <div className="mx-auto w-full max-w-[816px] rounded-sm border border-line bg-white px-8 py-12 shadow-sm sm:px-16 sm:py-16 print:max-w-none print:border-0 print:px-0 print:py-0 print:shadow-none">
+        <div className="mx-auto w-full max-w-[816px] rounded-sm border border-line bg-white px-6 py-10 shadow-sm sm:px-[72px] sm:py-[72px] print:max-w-none print:border-0 print:px-0 print:py-0 print:shadow-none">
           {/* Printed output keeps the title; on screen it lives in the bar above. */}
           <h1 className="mb-6 hidden text-3xl font-semibold text-ink print:block">{title}</h1>
 
           {editor ? <EditorContent editor={editor} /> : <EditorSkeleton />}
         </div>
       </main>
+
+      {/* Word count, Google-Docs style. */}
+      <div className="pointer-events-none sticky bottom-0 flex justify-end px-4 pb-4 print:hidden">
+        <span className="pointer-events-auto rounded-full border border-line bg-white/95 px-3 py-1 text-xs text-muted shadow-sm backdrop-blur">
+          {words} {words === 1 ? "word" : "words"}
+        </span>
+      </div>
     </>
   );
 }
@@ -272,32 +294,41 @@ function SaveIndicator({
   );
 }
 
+/** The people who can open this document, as overlapping avatars. */
+function AccessAvatars({ people }: { people: PersonWithAccess[] }) {
+  if (people.length === 0) return null;
+
+  const shown = people.slice(0, 3);
+  const extra = people.length - shown.length;
+
+  return (
+    <div className="hidden items-center sm:flex" title={people.map((p) => p.name).join(", ")}>
+      {shown.map((person) => (
+        <span
+          key={person.userId}
+          aria-hidden
+          className={`-ml-1.5 flex size-7 items-center justify-center rounded-full text-[11px] font-semibold text-white ring-2 ring-white first:ml-0 ${avatarStyle(person.name).avatar}`}
+        >
+          {initial(person.name)}
+        </span>
+      ))}
+      {extra > 0 ? (
+        <span className="-ml-1.5 flex size-7 items-center justify-center rounded-full bg-canvas text-[11px] font-semibold text-muted ring-2 ring-white">
+          +{extra}
+        </span>
+      ) : null}
+      <span className="sr-only">
+        {people.length} {people.length === 1 ? "person has" : "people have"} access
+      </span>
+    </div>
+  );
+}
+
 /** Download as Markdown, or print (which is how you get a PDF). */
 function DownloadMenu({ editor, title }: { editor: Editor | null; title: string }) {
   const toast = useToast();
-  const [open, setOpen] = useState(false);
-  const menu = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-
-    function onPointerDown(event: MouseEvent) {
-      if (menu.current && !menu.current.contains(event.target as Node)) setOpen(false);
-    }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
-    }
-
-    window.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
 
   function downloadMarkdown() {
-    setOpen(false);
     if (!editor) return;
 
     try {
@@ -317,38 +348,43 @@ function DownloadMenu({ editor, title }: { editor: Editor | null; title: string 
     }
   }
 
-  const item =
-    "flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2 text-left text-sm text-ink transition hover:bg-canvas focus-visible:bg-canvas focus-visible:outline-none";
-
   return (
-    <div ref={menu} className="relative shrink-0">
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className="flex cursor-pointer items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-sm font-medium text-ink transition hover:bg-canvas focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
-      >
-        <Download className="size-4 text-muted" aria-hidden />
-        <span className="hidden sm:inline">Download</span>
-        <ChevronDown className="size-3.5 text-muted" aria-hidden />
-      </button>
-
-      {open ? (
-        <div
-          role="menu"
-          className="absolute right-0 z-40 mt-1 w-52 overflow-hidden rounded-lg border border-line bg-white py-1 shadow-lg"
+    <DropdownMenu
+      trigger={({ open, toggle, ref }) => (
+        <button
+          ref={ref}
+          type="button"
+          onClick={toggle}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-canvas focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
         >
-          <button type="button" role="menuitem" className={item} onClick={downloadMarkdown}>
+          <Download className="size-4 text-muted" aria-hidden />
+          <span className="hidden sm:inline">Download</span>
+          <ChevronDown className="size-3.5 text-muted" aria-hidden />
+        </button>
+      )}
+    >
+      {({ close }) => (
+        <>
+          <button
+            type="button"
+            role="menuitem"
+            className={menuItemClass}
+            onClick={() => {
+              close();
+              downloadMarkdown();
+            }}
+          >
             <FileDown className="size-4 text-muted" aria-hidden />
             Markdown (.md)
           </button>
           <button
             type="button"
             role="menuitem"
-            className={item}
+            className={menuItemClass}
             onClick={() => {
-              setOpen(false);
+              close();
               // The print stylesheet hides the chrome and prints the page only.
               window.print();
             }}
@@ -356,9 +392,9 @@ function DownloadMenu({ editor, title }: { editor: Editor | null; title: string 
             <Printer className="size-4 text-muted" aria-hidden />
             PDF (print)
           </button>
-        </div>
-      ) : null}
-    </div>
+        </>
+      )}
+    </DropdownMenu>
   );
 }
 
@@ -380,10 +416,13 @@ function Toolbar({ editor }: { editor: Editor | null }) {
             bold: instance.isActive("bold"),
             italic: instance.isActive("italic"),
             underline: instance.isActive("underline"),
-            h1: instance.isActive("heading", { level: 1 }),
-            h2: instance.isActive("heading", { level: 2 }),
+            strike: instance.isActive("strike"),
+            blockquote: instance.isActive("blockquote"),
             bulletList: instance.isActive("bulletList"),
             orderedList: instance.isActive("orderedList"),
+            h1: instance.isActive("heading", { level: 1 }),
+            h2: instance.isActive("heading", { level: 2 }),
+            h3: instance.isActive("heading", { level: 3 }),
             canUndo: instance.can().undo(),
             canRedo: instance.can().redo(),
           }
@@ -435,21 +474,21 @@ function Toolbar({ editor }: { editor: Editor | null }) {
         isActive: state?.underline,
         run: () => chain().toggleUnderline().run(),
       },
+      {
+        key: "strike",
+        label: "Strikethrough",
+        icon: Strikethrough,
+        isActive: state?.strike,
+        run: () => chain().toggleStrike().run(),
+      },
     ],
     [
       {
-        key: "h1",
-        label: "Heading 1",
-        icon: Heading1,
-        isActive: state?.h1,
-        run: () => chain().toggleHeading({ level: 1 }).run(),
-      },
-      {
-        key: "h2",
-        label: "Heading 2",
-        icon: Heading2,
-        isActive: state?.h2,
-        run: () => chain().toggleHeading({ level: 2 }).run(),
+        key: "blockquote",
+        label: "Blockquote",
+        icon: Quote,
+        isActive: state?.blockquote,
+        run: () => chain().toggleBlockquote().run(),
       },
     ],
     [
@@ -470,8 +509,19 @@ function Toolbar({ editor }: { editor: Editor | null }) {
     ],
   ];
 
+  const currentStyle = state?.h1
+    ? "Heading 1"
+    : state?.h2
+      ? "Heading 2"
+      : state?.h3
+        ? "Heading 3"
+        : "Normal text";
+
   return (
     <div className="flex flex-wrap items-center gap-0.5 rounded-lg bg-canvas px-1.5 py-1">
+      <TextStyleMenu editor={editor} current={currentStyle} />
+      <span className="mx-1.5 h-5 w-px bg-line" aria-hidden />
+
       {groups.map((group, index) => (
         <div key={group[0].key} className="flex items-center gap-0.5">
           {index > 0 ? <span className="mx-1.5 h-5 w-px bg-line" aria-hidden /> : null}
@@ -498,5 +548,75 @@ function Toolbar({ editor }: { editor: Editor | null }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/** Normal text / Heading 1-3, like the Google Docs style picker. */
+function TextStyleMenu({ editor, current }: { editor: Editor; current: string }) {
+  const options: { label: string; className: string; run: () => void }[] = [
+    {
+      label: "Normal text",
+      className: "text-sm",
+      run: () => editor.chain().focus().setParagraph().run(),
+    },
+    {
+      label: "Heading 1",
+      className: "text-xl font-semibold",
+      run: () => editor.chain().focus().setHeading({ level: 1 }).run(),
+    },
+    {
+      label: "Heading 2",
+      className: "text-lg font-semibold",
+      run: () => editor.chain().focus().setHeading({ level: 2 }).run(),
+    },
+    {
+      label: "Heading 3",
+      className: "text-base font-semibold",
+      run: () => editor.chain().focus().setHeading({ level: 3 }).run(),
+    },
+  ];
+
+  return (
+    <DropdownMenu
+      align="left"
+      width="w-48"
+      trigger={({ open, toggle, ref }) => (
+        <button
+          ref={ref}
+          type="button"
+          onClick={toggle}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label="Text style"
+          className="flex min-w-[7.5rem] cursor-pointer items-center justify-between gap-1 rounded-md px-2 py-1.5 text-sm text-ink transition-colors hover:bg-white focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+        >
+          <span className="truncate">{current}</span>
+          <ChevronDown className="size-3.5 shrink-0 text-muted" aria-hidden />
+        </button>
+      )}
+    >
+      {({ close }) => (
+        <>
+          {options.map((option) => (
+            <button
+              key={option.label}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                close();
+                option.run();
+              }}
+              className={[
+                menuItemClass,
+                option.className,
+                current === option.label ? "bg-accent-soft text-accent" : "",
+              ].join(" ")}
+            >
+              {option.label}
+            </button>
+          ))}
+        </>
+      )}
+    </DropdownMenu>
   );
 }
