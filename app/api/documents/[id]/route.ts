@@ -2,6 +2,7 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 
 import { canAccess, canDelete } from "@/lib/access";
 import { getCurrentUser } from "@/lib/auth";
+import { loadDocumentWithAccess, peopleWithAccess } from "@/lib/documents";
 import {
   badRequest,
   forbidden,
@@ -15,17 +16,6 @@ import { formatIssues, updateDocumentSchema } from "@/lib/validation";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
-/** Load the document plus everything `canAccess` needs to judge it. */
-function loadDocument(id: string) {
-  return prisma.document.findUnique({
-    where: { id },
-    include: {
-      owner: { select: { id: true, name: true, email: true } },
-      shares: { select: { documentId: true, userId: true } },
-    },
-  });
-}
-
 /** GET /api/documents/[id] */
 export async function GET(_request: Request, { params }: RouteParams) {
   const user = await getCurrentUser();
@@ -34,7 +24,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
   const { id } = await params;
 
   try {
-    const document = await loadDocument(id);
+    const document = await loadDocumentWithAccess(id);
     if (!document) return notFound();
 
     const role = canAccess(document, user.id, document.shares);
@@ -48,6 +38,8 @@ export async function GET(_request: Request, { params }: RouteParams) {
       updatedAt: document.updatedAt,
       owner: document.owner,
       role,
+      // Everyone who can open this document, owner first.
+      people: peopleWithAccess(document),
     });
   } catch (error) {
     console.error(`GET /api/documents/${id} failed`, error);
@@ -66,7 +58,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
   if (!parsed.success) return badRequest(formatIssues(parsed.error));
 
   try {
-    const document = await loadDocument(id);
+    const document = await loadDocumentWithAccess(id);
     if (!document) return notFound();
 
     const role = canAccess(document, user.id, document.shares);
@@ -99,7 +91,7 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
   const { id } = await params;
 
   try {
-    const document = await loadDocument(id);
+    const document = await loadDocumentWithAccess(id);
     if (!document) return notFound();
 
     const role = canAccess(document, user.id, document.shares);

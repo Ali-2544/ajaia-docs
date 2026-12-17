@@ -18,6 +18,11 @@ export const updateDocumentSchema = z
     { message: "Provide a title and/or content to update" },
   );
 
+export const shareDocumentSchema = z.object({
+  // Trim first: a pasted address often carries surrounding whitespace.
+  email: z.string().trim().pipe(z.email("Enter a valid email address")),
+});
+
 export const createDocumentSchema = z.object({
   title: titleSchema.optional(),
 });

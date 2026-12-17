@@ -7,6 +7,9 @@ import StarterKit from "@tiptap/starter-kit";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { ShareButton } from "@/components/share-button";
+import type { PersonWithAccess } from "@/lib/documents";
+
 const AUTOSAVE_DELAY_MS = 1000;
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
@@ -20,12 +23,16 @@ export function DocumentEditor({
   documentId,
   initialTitle,
   initialContent,
-  readOnlyHint,
+  role,
+  ownerName,
+  people,
 }: {
   documentId: string;
   initialTitle: string;
   initialContent: JSONContent;
-  readOnlyHint?: string;
+  role: "owner" | "shared";
+  ownerName: string;
+  people: PersonWithAccess[];
 }) {
   const [title, setTitle] = useState(initialTitle);
   const [status, setStatus] = useState<SaveStatus>("idle");
@@ -171,22 +178,41 @@ export function DocumentEditor({
           />
 
           <SaveIndicator status={status} message={errorMessage} />
+
+          {role === "owner" ? (
+            <ShareButton documentId={documentId} initialPeople={people} />
+          ) : (
+            <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent">
+              Shared with you by {ownerName}
+            </span>
+          )}
         </div>
 
         <div className="mx-auto w-full max-w-3xl px-4 pb-3">
           <Toolbar editor={editor} />
-          {readOnlyHint ? (
-            <p className="mt-2 text-xs text-muted">{readOnlyHint}</p>
-          ) : null}
         </div>
       </div>
 
       <main className="flex-1 px-4 py-8">
         <div className="mx-auto w-full max-w-3xl rounded-sm border border-line bg-white px-12 py-14 shadow-sm">
-          <EditorContent editor={editor} />
+          {editor ? <EditorContent editor={editor} /> : <EditorSkeleton />}
         </div>
       </main>
     </>
+  );
+}
+
+/** Shown for the one render before TipTap mounts on the client. */
+function EditorSkeleton() {
+  return (
+    <div className="min-h-[55vh] animate-pulse" aria-hidden>
+      <div className="h-7 w-2/5 rounded bg-canvas" />
+      <div className="mt-6 h-4 w-full rounded bg-canvas" />
+      <div className="mt-3 h-4 w-11/12 rounded bg-canvas" />
+      <div className="mt-3 h-4 w-4/5 rounded bg-canvas" />
+      <div className="mt-6 h-4 w-full rounded bg-canvas" />
+      <div className="mt-3 h-4 w-3/5 rounded bg-canvas" />
+    </div>
   );
 }
 

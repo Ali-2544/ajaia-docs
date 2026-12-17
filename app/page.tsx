@@ -1,9 +1,11 @@
 import Link from "next/link";
 
 import { Header } from "@/components/header";
+import { ImportFileButton } from "@/components/import-file-button";
 import { NewDocumentButton } from "@/components/new-document-button";
 import { requireUser } from "@/lib/auth";
 import { formatUpdatedAt } from "@/lib/format";
+import { SUPPORTED_LABEL } from "@/lib/import";
 import { prisma } from "@/lib/prisma";
 
 type Row = {
@@ -57,20 +59,34 @@ export default async function DashboardPage() {
               Everything you own, and everything shared with you.
             </p>
           </div>
-          <NewDocumentButton />
+          <div className="flex flex-col items-end gap-2">
+            <div className="flex items-center gap-2">
+              <ImportFileButton />
+              <NewDocumentButton />
+            </div>
+            <p className="text-xs text-muted">{SUPPORTED_LABEL}</p>
+          </div>
         </div>
 
-        <Section
-          title="My documents"
-          empty="You have no documents yet. Create one to get started."
-          rows={owned}
-        />
+        {owned.length === 0 && shared.length === 0 ? (
+          <p className="mt-10 rounded-lg border border-dashed border-line bg-white/60 px-4 py-12 text-center text-sm text-muted">
+            No documents yet — create one or import a file.
+          </p>
+        ) : (
+          <>
+            <Section
+              title="My documents"
+              empty="You have no documents yet. Create one to get started."
+              rows={owned}
+            />
 
-        <Section
-          title="Shared with me"
-          empty="Nothing has been shared with you yet."
-          rows={shared}
-        />
+            <Section
+              title="Shared with me"
+              empty="Nothing has been shared with you yet."
+              rows={shared}
+            />
+          </>
+        )}
       </main>
     </>
   );

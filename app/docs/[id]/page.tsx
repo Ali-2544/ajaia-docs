@@ -5,8 +5,7 @@ import { notFound } from "next/navigation";
 import { Header } from "@/components/header";
 import { canAccess } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
-import { EMPTY_DOC } from "@/lib/documents";
-import { prisma } from "@/lib/prisma";
+import { EMPTY_DOC, loadDocumentWithAccess, peopleWithAccess } from "@/lib/documents";
 
 import { DocumentEditor } from "./document-editor";
 
@@ -14,13 +13,7 @@ export default async function DocumentPage({ params }: PageProps<"/docs/[id]">) 
   const user = await requireUser();
   const { id } = await params;
 
-  const document = await prisma.document.findUnique({
-    where: { id },
-    include: {
-      owner: { select: { id: true, name: true } },
-      shares: { select: { documentId: true, userId: true } },
-    },
-  });
+  const document = await loadDocumentWithAccess(id);
 
   if (!document) notFound();
 
@@ -55,9 +48,9 @@ export default async function DocumentPage({ params }: PageProps<"/docs/[id]">) 
         documentId={document.id}
         initialTitle={document.title}
         initialContent={(document.content as JSONContent | null) ?? EMPTY_DOC}
-        readOnlyHint={
-          role === "shared" ? `Shared with you by ${document.owner.name}` : undefined
-        }
+        role={role}
+        ownerName={document.owner.name}
+        people={peopleWithAccess(document)}
       />
     </>
   );

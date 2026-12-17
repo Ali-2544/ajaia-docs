@@ -4,6 +4,9 @@ A lightweight collaborative document editor (Google Docs-lite).
 
 Next.js (App Router) · TypeScript · Tailwind CSS · TipTap · Prisma · PostgreSQL (Neon) · Vitest
 
+Documents are owned by a user, can be shared with other users by email, and can
+be created from an uploaded `.txt`, `.md` or `.docx` file.
+
 ## Running locally
 
 ```bash
@@ -56,8 +59,16 @@ canAccess(doc, userId, shares) // -> "owner" | "shared" | null
 ```
 
 Every API route that reads or writes a document resolves a role through it and
-returns **403** when the role is `null`. Deleting additionally requires `"owner"`.
-Unit tests: [`lib/access.test.ts`](lib/access.test.ts).
+returns **403** when the role is `null`. Deleting, sharing and un-sharing
+additionally require `"owner"`.
+
+The sharing rules themselves live in [`lib/sharing.ts`](lib/sharing.ts), also
+pure, so the order of the checks is testable without a database — in particular
+that ownership is checked *before* the email is looked up, so a non-owner cannot
+use the endpoint to probe which accounts exist.
+
+Unit tests: [`lib/access.test.ts`](lib/access.test.ts),
+[`lib/sharing.test.ts`](lib/sharing.test.ts).
 
 ## API
 
@@ -68,9 +79,46 @@ Unit tests: [`lib/access.test.ts`](lib/access.test.ts).
 | `GET`    | `/api/documents/[id]`  | Document + the caller's `role`                           |
 | `PATCH`  | `/api/documents/[id]`  | `title` (trimmed, 1–200) and/or `content`                |
 | `DELETE` | `/api/documents/[id]`  | Owner only → `204`                                       |
+| `POST`   | `/api/documents/[id]/shares` | `{ email }`; owner only → `201 { people }`        |
+| `DELETE` | `/api/documents/[id]/shares/[userId]` | Owner only → `204`                      |
+| `POST`   | `/api/documents/import` | `multipart/form-data` with `file` → `201`               |
 
-Errors come back as `{ "error": string, "details"?: unknown }` with `400`
-(validation), `401` (not logged in), `403` (no access), `404`, or `500`.
+`GET /api/documents/[id]` includes `people`: everyone who can open the document,
+the owner first, each with a `role` of `"owner"` or `"shared"`. That is what the
+share dialog renders.
+
+Errors come back as `{ "error": string, "details"?: unknown }`:
+
+| Status | When                                                              |
+| ------ | ----------------------------------------------------------------- |
+| `400`  | Validation, including sharing with yourself and an empty file       |
+| `401`  | Not logged in                                                       |
+| `403`  | No access, or not the owner for an owner-only action                |
+| `404`  | No such document, no user with that email, or no such share         |
+| `409`  | Already shared with that person                                     |
+| `413`  | Upload over 1 MB                                                    |
+| `415`  | Unsupported file type                                               |
+
+## File import
+
+`POST /api/documents/import` turns an upload into a new document; the title is
+the filename without its extension.
+
+The conversion is a pure module, [`lib/import.ts`](lib/import.ts) — string in,
+TipTap JSON out, no filesystem and no database:
+
+- **`.md`** — ATX headings, `**bold**`, `_italic_`, `` `code` ``, bullet and
+  numbered lists, blockquotes, fenced code, horizontal rules and backslash
+  escapes become real TipTap nodes and marks.
+- **`.txt`** — blank lines separate paragraphs, single newlines become line
+  breaks, and markdown syntax is left as literal text.
+- **`.docx`** — [`lib/docx.ts`](lib/docx.ts) runs mammoth's markdown writer,
+  which emits exactly the subset above, so Word files reuse the markdown path.
+  Nested lists and tables are not preserved.
+
+Limits are 1 MB and the extensions above; the same checks run in the browser for
+immediate feedback and again on the server, which is the one that counts.
+Unit tests: [`lib/import.test.ts`](lib/import.test.ts).
 
 ## Deploying to Vercel
 
@@ -78,7 +126,11 @@ Set `DATABASE_URL` in the project's environment variables and deploy. Nothing is
 written to the local filesystem. `prisma generate` runs on `postinstall` and in
 `build`; run `npm run db:deploy` to apply migrations.
 
-## Not in this phase
+## Known limits
 
-Sharing UI and file upload are phase 2. Share rows can be created directly in
-the database today, and the dashboard, access checks and API already handle them.
+- Mock auth, as above: no passwords, and any visitor can be any seeded user.
+- Autosave is last-write-wins. Two people editing the same document at the same
+  moment will overwrite each other; there is no operational transform or CRDT.
+- Sharing grants read and write. There is no read-only or comment-only role.
+- Imported `.docx` keeps headings, emphasis and flat lists; nested lists, tables
+  and images are dropped.
